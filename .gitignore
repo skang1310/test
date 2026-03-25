@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+*.db
+.env
+config/youtube_token.json
+backend/static/uploads/
+backend/static/outputs/
+*.mp4
+*.mp3
+*.egg-info/
+dist/
+build/
+.venv/
+venv/

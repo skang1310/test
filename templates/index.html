@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shorts Automation Service</title>
+    <style>
+        :root {
+            --bg-primary: #0f0f23;
+            --bg-secondary: #1a1a2e;
+            --bg-card: #16213e;
+            --accent: #e94560;
+            --accent-hover: #ff6b81;
+            --text-primary: #eaeaea;
+            --text-secondary: #a0a0b0;
+            --success: #2ecc71;
+            --warning: #f39c12;
+            --border: #2a2a4a;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+        }
+
+        .header {
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border);
+            padding: 1rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .header h1 {
+            font-size: 1.5rem;
+            background: linear-gradient(135deg, var(--accent), #ff9a9e);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .header-actions {
+            display: flex;
+            gap: 0.75rem;
+            align-items: center;
+        }
+
+        .yt-status {
+            padding: 0.4rem 0.8rem;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: 600;
+        }
+
+        .yt-status.connected { background: rgba(46,204,113,0.2); color: var(--success); }
+        .yt-status.disconnected { background: rgba(233,69,96,0.2); color: var(--accent); }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 2rem;
+            display: grid;
+            grid-template-columns: 380px 1fr;
+            gap: 2rem;
+            min-height: calc(100vh - 70px);
+        }
+
+        /* Sidebar - New Project Form */
+        .sidebar {
+            background: var(--bg-card);
+            border-radius: 16px;
+            padding: 1.5rem;
+            border: 1px solid var(--border);
+            height: fit-content;
+            position: sticky;
+            top: 2rem;
+        }
+
+        .sidebar h2 {
+            font-size: 1.1rem;
+            margin-bottom: 1.2rem;
+            color: var(--text-primary);
+        }
+
+        .form-group {
+            margin-bottom: 1rem;
+        }
+
+        .form-group label {
+            display: block;
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            margin-bottom: 0.4rem;
+        }
+
+        input, textarea, select {
+            width: 100%;
+            padding: 0.7rem 0.9rem;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            background: var(--bg-secondary);
+            color: var(--text-primary);
+            font-size: 0.9rem;
+            transition: border-color 0.2s;
+        }
+
+        input:focus, textarea:focus, select:focus {
+            outline: none;
+            border-color: var(--accent);
+        }
+
+        textarea { resize: vertical; min-height: 80px; }
+
+        .btn {
+            padding: 0.7rem 1.2rem;
+            border-radius: 10px;
+            border: none;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+        }
+
+        .btn-primary {
+            background: var(--accent);
+            color: white;
+            width: 100%;
+            justify-content: center;
+        }
+
+        .btn-primary:hover { background: var(--accent-hover); transform: translateY(-1px); }
+
+        .btn-sm {
+            padding: 0.45rem 0.8rem;
+            font-size: 0.8rem;
+            border-radius: 8px;
+        }
+
+        .btn-success { background: var(--success); color: white; }
+        .btn-warning { background: var(--warning); color: white; }
+        .btn-outline {
+            background: transparent;
+            border: 1px solid var(--border);
+            color: var(--text-primary);
+        }
+        .btn-outline:hover { border-color: var(--accent); color: var(--accent); }
+        .btn-danger { background: #c0392b; color: white; }
+
+        /* Main Content */
+        .main-content h2 {
+            font-size: 1.2rem;
+            margin-bottom: 1.2rem;
+        }
+
+        .project-list {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .project-card {
+            background: var(--bg-card);
+            border-radius: 16px;
+            padding: 1.5rem;
+            border: 1px solid var(--border);
+            transition: border-color 0.2s;
+        }
+
+        .project-card:hover { border-color: var(--accent); }
+
+        .project-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 1rem;
+        }
+
+        .project-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+        }
+
+        .project-topic {
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            margin-top: 0.3rem;
+        }
+
+        .status-badge {
+            padding: 0.3rem 0.7rem;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        .status-draft { background: rgba(160,160,176,0.2); color: var(--text-secondary); }
+        .status-generating { background: rgba(243,156,18,0.2); color: var(--warning); }
+        .status-ready { background: rgba(46,204,113,0.2); color: var(--success); }
+        .status-uploading { background: rgba(52,152,219,0.2); color: #3498db; }
+        .status-published { background: rgba(155,89,182,0.2); color: #9b59b6; }
+        .status-failed { background: rgba(231,76,60,0.2); color: #e74c3c; }
+
+        .project-script {
+            background: var(--bg-secondary);
+            padding: 1rem;
+            border-radius: 10px;
+            font-size: 0.85rem;
+            line-height: 1.6;
+            max-height: 150px;
+            overflow-y: auto;
+            margin-bottom: 1rem;
+            white-space: pre-wrap;
+            color: var(--text-secondary);
+        }
+
+        .project-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+
+        .pipeline-steps {
+            display: flex;
+            gap: 0.3rem;
+            margin-bottom: 1rem;
+            align-items: center;
+        }
+
+        .step {
+            display: flex;
+            align-items: center;
+            gap: 0.3rem;
+            font-size: 0.78rem;
+            color: var(--text-secondary);
+        }
+
+        .step.done { color: var(--success); }
+        .step-arrow { color: var(--border); font-size: 0.7rem; }
+
+        .empty-state {
+            text-align: center;
+            padding: 4rem 2rem;
+            color: var(--text-secondary);
+        }
+
+        .empty-state p { font-size: 1.1rem; margin-bottom: 0.5rem; }
+        .empty-state span { font-size: 0.85rem; }
+
+        /* Modal */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.7);
+            z-index: 100;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .modal-overlay.active { display: flex; }
+
+        .modal {
+            background: var(--bg-card);
+            border-radius: 16px;
+            padding: 2rem;
+            width: 90%;
+            max-width: 600px;
+            max-height: 80vh;
+            overflow-y: auto;
+            border: 1px solid var(--border);
+        }
+
+        .modal h3 {
+            margin-bottom: 1.2rem;
+            font-size: 1.15rem;
+        }
+
+        .modal-actions {
+            display: flex;
+            gap: 0.5rem;
+            margin-top: 1.5rem;
+            justify-content: flex-end;
+        }
+
+        /* Toast */
+        .toast-container {
+            position: fixed;
+            top: 1rem;
+            right: 1rem;
+            z-index: 200;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .toast {
+            padding: 0.8rem 1.2rem;
+            border-radius: 10px;
+            font-size: 0.85rem;
+            animation: slideIn 0.3s ease, fadeOut 0.3s ease 2.7s forwards;
+            max-width: 350px;
+        }
+
+        .toast-success { background: var(--success); color: white; }
+        .toast-error { background: #e74c3c; color: white; }
+        .toast-info { background: #3498db; color: white; }
+
+        @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        @keyframes fadeOut { to { opacity: 0; transform: translateY(-10px); } }
+
+        .loading { opacity: 0.6; pointer-events: none; }
+
+        @media (max-width: 900px) {
+            .container { grid-template-columns: 1fr; }
+            .sidebar { position: static; }
+        }
+    </style>
+</head>
+<body>
+
+<header class="header">
+    <h1>Shorts Automation</h1>
+    <div class="header-actions">
+        <span id="ytStatus" class="yt-status disconnected">YouTube: Disconnected</span>
+        <button class="btn btn-sm btn-outline" onclick="connectYouTube()">YouTube Connect</button>
+    </div>
+</header>
+
+<div class="container">
+    <!-- Sidebar: New Project -->
+    <aside class="sidebar">
+        <h2>New Shorts Project</h2>
+        <form id="newProjectForm" onsubmit="createProject(event)">
+            <div class="form-group">
+                <label>Title</label>
+                <input type="text" id="projectTitle" placeholder="ex) AI trends" required>
+            </div>
+            <div class="form-group">
+                <label>Topic / Keyword</label>
+                <input type="text" id="projectTopic" placeholder="ex) 2026 AI technology trends" required>
+            </div>
+            <div class="form-group">
+                <label>Script Style</label>
+                <select id="scriptStyle">
+                    <option value="informative">Informative</option>
+                    <option value="funny">Funny / Humor</option>
+                    <option value="educational">Educational</option>
+                    <option value="dramatic">Dramatic</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Target Duration (sec)</label>
+                <input type="number" id="targetDuration" value="30" min="15" max="60">
+            </div>
+            <div class="form-group">
+                <label>YouTube Title (optional)</label>
+                <input type="text" id="ytTitle" placeholder="Upload title">
+            </div>
+            <div class="form-group">
+                <label>YouTube Description (optional)</label>
+                <textarea id="ytDesc" placeholder="Video description"></textarea>
+            </div>
+            <div class="form-group">
+                <label>Tags (comma separated)</label>
+                <input type="text" id="ytTags" placeholder="shorts, AI, trends">
+            </div>
+            <button type="submit" class="btn btn-primary">Create Project</button>
+        </form>
+
+        <hr style="border-color: var(--border); margin: 1.5rem 0;">
+
+        <h2>Quick Auto Pipeline</h2>
+        <p style="font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 1rem;">
+            Create project and auto-generate script + TTS + video in one click
+        </p>
+        <button class="btn btn-primary" onclick="quickPipeline()" style="background: linear-gradient(135deg, var(--accent), #9b59b6);">
+            Auto Pipeline
+        </button>
+    </aside>
+
+    <!-- Main: Project List -->
+    <main class="main-content">
+        <h2>My Projects</h2>
+        <div id="projectList" class="project-list">
+            <div class="empty-state">
+                <p>No projects yet</p>
+                <span>Create a new project from the left panel</span>
+            </div>
+        </div>
+    </main>
+</div>
+
+<!-- Script Edit Modal -->
+<div id="scriptModal" class="modal-overlay">
+    <div class="modal">
+        <h3>Edit Script</h3>
+        <input type="hidden" id="editProjectId">
+        <div class="form-group">
+            <label>Script Content</label>
+            <textarea id="editScript" style="min-height: 250px;"></textarea>
+        </div>
+        <div class="modal-actions">
+            <button class="btn btn-sm btn-outline" onclick="closeModal('scriptModal')">Cancel</button>
+            <button class="btn btn-sm btn-primary" onclick="saveScript()">Save</button>
+        </div>
+    </div>
+</div>
+
+<!-- Upload Modal -->
+<div id="uploadModal" class="modal-overlay">
+    <div class="modal">
+        <h3>Upload to YouTube</h3>
+        <input type="hidden" id="uploadProjectId">
+        <div class="form-group">
+            <label>Privacy</label>
+            <select id="uploadPrivacy">
+                <option value="private">Private</option>
+                <option value="unlisted">Unlisted</option>
+                <option value="public">Public</option>
+            </select>
+        </div>
+        <div class="modal-actions">
+            <button class="btn btn-sm btn-outline" onclick="closeModal('uploadModal')">Cancel</button>
+            <button class="btn btn-sm btn-success" onclick="uploadToYouTube()">Upload</button>
+        </div>
+    </div>
+</div>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<script>
+const API = '';
+
+// Toast notifications
+function toast(message, type = 'info') {
+    const container = document.getElementById('toastContainer');
+    const el = document.createElement('div');
+    el.className = `toast toast-${type}`;
+    el.textContent = message;
+    container.appendChild(el);
+    setTimeout(() => el.remove(), 3000);
+}
+
+// API helpers
+async function api(url, options = {}) {
+    try {
+        const res = await fetch(API + url, {
+            headers: { 'Content-Type': 'application/json' },
+            ...options,
+        });
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.detail || `Error ${res.status}`);
+        }
+        return await res.json();
+    } catch (e) {
+        toast(e.message, 'error');
+        throw e;
+    }
+}
+
+// Load projects
+async function loadProjects() {
+    try {
+        const projects = await api('/api/projects/');
+        renderProjects(projects);
+    } catch (e) {
+        // silent fail on initial load
+    }
+}
+
+function getStatusLabel(status) {
+    const labels = {
+        draft: 'Draft',
+        generating: 'Generating...',
+        ready: 'Ready',
+        uploading: 'Uploading...',
+        published: 'Published',
+        failed: 'Failed',
+    };
+    return labels[status] || status;
+}
+
+function renderProjects(projects) {
+    const list = document.getElementById('projectList');
+
+    if (!projects.length) {
+        list.innerHTML = `<div class="empty-state"><p>No projects yet</p><span>Create a new project from the left panel</span></div>`;
+        return;
+    }
+
+    list.innerHTML = projects.map(p => {
+        const hasScript = !!p.script;
+        const hasAudio = !!p.audio_path;
+        const hasVideo = !!p.video_path;
+
+        return `
+        <div class="project-card">
+            <div class="project-header">
+                <div>
+                    <div class="project-title">${escHtml(p.title)}</div>
+                    <div class="project-topic">${escHtml(p.topic || '')}</div>
+                </div>
+                <span class="status-badge status-${p.status}">${getStatusLabel(p.status)}</span>
+            </div>
+
+            <div class="pipeline-steps">
+                <span class="step ${hasScript ? 'done' : ''}">Script ${hasScript ? '(O)' : '(X)'}</span>
+                <span class="step-arrow">></span>
+                <span class="step ${hasAudio ? 'done' : ''}">TTS ${hasAudio ? '(O)' : '(X)'}</span>
+                <span class="step-arrow">></span>
+                <span class="step ${hasVideo ? 'done' : ''}">Video ${hasVideo ? '(O)' : '(X)'}</span>
+                <span class="step-arrow">></span>
+                <span class="step ${p.youtube_video_id ? 'done' : ''}">Upload ${p.youtube_video_id ? '(O)' : '(X)'}</span>
+            </div>
+
+            ${hasScript ? `<div class="project-script">${escHtml(p.script)}</div>` : ''}
+
+            <div class="project-actions">
+                ${!hasScript ? `<button class="btn btn-sm btn-primary" onclick="generateScript(${p.id}, '${escHtml(p.topic || '')}')">Generate Script</button>` : ''}
+                ${hasScript ? `<button class="btn btn-sm btn-outline" onclick="editScript(${p.id}, ${JSON.stringify(JSON.stringify(p.script))})">Edit Script</button>` : ''}
+                ${hasScript && !hasAudio ? `<button class="btn btn-sm btn-warning" onclick="generateTTS(${p.id})">Generate TTS</button>` : ''}
+                ${hasAudio && !hasVideo ? `<button class="btn btn-sm btn-success" onclick="generateVideo(${p.id})">Generate Video</button>` : ''}
+                ${hasVideo && !p.youtube_video_id ? `<button class="btn btn-sm btn-success" onclick="showUploadModal(${p.id})">Upload YouTube</button>` : ''}
+                ${p.youtube_video_id ? `<a class="btn btn-sm btn-outline" href="https://youtube.com/shorts/${p.youtube_video_id}" target="_blank">View on YouTube</a>` : ''}
+                <button class="btn btn-sm btn-outline" onclick="runFullPipeline(${p.id})">Auto Pipeline</button>
+                <button class="btn btn-sm btn-danger" onclick="deleteProject(${p.id})">Delete</button>
+            </div>
+        </div>`;
+    }).join('');
+}
+
+function escHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+}
+
+// Create project
+async function createProject(e) {
+    e.preventDefault();
+    const data = {
+        title: document.getElementById('projectTitle').value,
+        topic: document.getElementById('projectTopic').value,
+        youtube_title: document.getElementById('ytTitle').value || undefined,
+        youtube_description: document.getElementById('ytDesc').value || undefined,
+        youtube_tags: document.getElementById('ytTags').value || undefined,
+    };
+    await api('/api/projects/', { method: 'POST', body: JSON.stringify(data) });
+    toast('Project created!', 'success');
+    document.getElementById('newProjectForm').reset();
+    loadProjects();
+}
+
+// Generate script
+async function generateScript(projectId, topic) {
+    toast('Generating script...', 'info');
+    const style = document.getElementById('scriptStyle').value;
+    const duration = parseInt(document.getElementById('targetDuration').value) || 30;
+    await api(`/api/generate/script/${projectId}`, {
+        method: 'POST',
+        body: JSON.stringify({ topic, style, duration, language: 'ko' }),
+    });
+    toast('Script generated!', 'success');
+    loadProjects();
+}
+
+// Generate TTS
+async function generateTTS(projectId) {
+    toast('Generating TTS audio...', 'info');
+    await api(`/api/generate/tts/${projectId}`, { method: 'POST' });
+    toast('TTS audio created!', 'success');
+    loadProjects();
+}
+
+// Generate video
+async function generateVideo(projectId) {
+    toast('Video generation started (background)...', 'info');
+    await api(`/api/generate/video/${projectId}`, {
+        method: 'POST',
+        body: JSON.stringify({ project_id: projectId }),
+    });
+    toast('Video is being generated. Refresh to check status.', 'info');
+    setTimeout(loadProjects, 5000);
+}
+
+// Full pipeline
+async function runFullPipeline(projectId) {
+    toast('Full pipeline started...', 'info');
+    await api(`/api/generate/full-pipeline/${projectId}`, { method: 'POST' });
+    toast('Pipeline running in background. Refresh to check.', 'info');
+    setTimeout(loadProjects, 8000);
+}
+
+// Quick pipeline (create + auto)
+async function quickPipeline() {
+    const title = document.getElementById('projectTitle').value;
+    const topic = document.getElementById('projectTopic').value;
+    if (!title || !topic) {
+        toast('Please enter title and topic first.', 'error');
+        return;
+    }
+    const data = {
+        title,
+        topic,
+        youtube_title: document.getElementById('ytTitle').value || undefined,
+        youtube_description: document.getElementById('ytDesc').value || undefined,
+        youtube_tags: document.getElementById('ytTags').value || undefined,
+    };
+    const result = await api('/api/projects/', { method: 'POST', body: JSON.stringify(data) });
+    toast('Project created, starting pipeline...', 'info');
+    document.getElementById('newProjectForm').reset();
+    await api(`/api/generate/full-pipeline/${result.id}`, { method: 'POST' });
+    toast('Auto pipeline running!', 'success');
+    setTimeout(loadProjects, 5000);
+}
+
+// Edit script modal
+function editScript(projectId, script) {
+    document.getElementById('editProjectId').value = projectId;
+    document.getElementById('editScript').value = JSON.parse(script);
+    document.getElementById('scriptModal').classList.add('active');
+}
+
+async function saveScript() {
+    const projectId = document.getElementById('editProjectId').value;
+    const script = document.getElementById('editScript').value;
+    await api(`/api/projects/${projectId}`, {
+        method: 'PUT',
+        body: JSON.stringify({ script }),
+    });
+    toast('Script saved!', 'success');
+    closeModal('scriptModal');
+    loadProjects();
+}
+
+// Upload modal
+function showUploadModal(projectId) {
+    document.getElementById('uploadProjectId').value = projectId;
+    document.getElementById('uploadModal').classList.add('active');
+}
+
+async function uploadToYouTube() {
+    const projectId = document.getElementById('uploadProjectId').value;
+    const privacy = document.getElementById('uploadPrivacy').value;
+    toast('Uploading to YouTube...', 'info');
+    const result = await api('/api/youtube/upload', {
+        method: 'POST',
+        body: JSON.stringify({
+            project_id: parseInt(projectId),
+            privacy_status: privacy,
+        }),
+    });
+    toast('Uploaded! Video ID: ' + result.video_id, 'success');
+    closeModal('uploadModal');
+    loadProjects();
+}
+
+function closeModal(id) {
+    document.getElementById(id).classList.remove('active');
+}
+
+// YouTube connection
+async function checkYouTubeStatus() {
+    try {
+        const result = await api('/api/youtube/status');
+        const el = document.getElementById('ytStatus');
+        if (result.connected) {
+            el.textContent = 'YouTube: Connected';
+            el.className = 'yt-status connected';
+        }
+    } catch (e) { /* ignore */ }
+}
+
+async function connectYouTube() {
+    try {
+        const result = await api('/api/youtube/auth');
+        window.open(result.auth_url, '_blank');
+    } catch (e) {
+        toast('Set YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET in .env first.', 'error');
+    }
+}
+
+// Delete project
+async function deleteProject(projectId) {
+    if (!confirm('Delete this project?')) return;
+    await api(`/api/projects/${projectId}`, { method: 'DELETE' });
+    toast('Project deleted.', 'success');
+    loadProjects();
+}
+
+// Auto-refresh for generating status
+setInterval(() => {
+    const cards = document.querySelectorAll('.status-generating');
+    if (cards.length > 0) loadProjects();
+}, 5000);
+
+// Init
+loadProjects();
+checkYouTubeStatus();
+
+// Check URL params for YouTube callback
+if (window.location.search.includes('youtube=connected')) {
+    toast('YouTube account connected!', 'success');
+    checkYouTubeStatus();
+    history.replaceState(null, '', '/');
+}
+</script>
+</body>
+</html>
