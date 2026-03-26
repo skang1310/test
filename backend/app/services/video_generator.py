@@ -1,8 +1,13 @@
-"""Video generation service for creating YouTube Shorts."""
+"""Video generation service for creating YouTube Shorts.
+
+Compatible with both moviepy v1 and v2.
+"""
 
 import os
 import uuid
+import shutil
 import textwrap
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from config.settings import settings
 
@@ -20,14 +25,23 @@ def create_text_frame(
     img = Image.new("RGB", (width, height), bg_color)
     draw = ImageDraw.Draw(img)
 
-    # Try to use a system font, fallback to default
-    try:
-        font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", font_size)
-    except (OSError, IOError):
+    # Try system fonts in order
+    font = None
+    font_paths = [
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+        "/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc",
+        "/usr/share/fonts/truetype/noto/NotoSansKR-Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    ]
+    for fpath in font_paths:
         try:
-            font = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc", font_size)
+            font = ImageFont.truetype(fpath, font_size)
+            break
         except (OSError, IOError):
-            font = ImageFont.load_default()
+            continue
+    if font is None:
+        font = ImageFont.load_default()
 
     # Word wrap
     max_chars = max(1, (width - 120) // (font_size // 2))
@@ -96,22 +110,26 @@ async def generate_video(
     os.makedirs(frame_dir, exist_ok=True)
 
     try:
-        from moviepy.editor import (
-            ImageClip,
-            AudioFileClip,
-            concatenate_videoclips,
-        )
+        # moviepy v2 imports
+        try:
+            from moviepy import ImageClip, AudioFileClip, concatenate_videoclips
+        except ImportError:
+            from moviepy.editor import ImageClip, AudioFileClip, concatenate_videoclips
 
         clips = []
         for i, segment_text in enumerate(segments):
-            # Create frame image
             frame = create_text_frame(
                 segment_text, width, height, bg_color, font_color, font_size, text_position
             )
             frame_path = os.path.join(frame_dir, f"frame_{i:04d}.png")
             frame.save(frame_path)
 
-            clip = ImageClip(frame_path).set_duration(segment_duration)
+            # moviepy v2 uses with_duration() instead of set_duration()
+            clip = ImageClip(frame_path)
+            try:
+                clip = clip.with_duration(segment_duration)
+            except AttributeError:
+                clip = clip.set_duration(segment_duration)
             clips.append(clip)
 
         # Concatenate all clips
@@ -119,7 +137,10 @@ async def generate_video(
 
         # Add audio
         audio = AudioFileClip(audio_path)
-        video = video.set_audio(audio)
+        try:
+            video = video.with_audio(audio)
+        except AttributeError:
+            video = video.set_audio(audio)
 
         # Write output
         video.write_videofile(
@@ -138,8 +159,6 @@ async def generate_video(
             clip.close()
 
     finally:
-        # Clean up frame directory
-        import shutil
         if os.path.exists(frame_dir):
             shutil.rmtree(frame_dir)
 
