@@ -3,8 +3,9 @@
 from datetime import datetime
 from fastapi import APIRouter, HTTPException, BackgroundTasks
 from backend.app.models.database import database, projects
-from backend.app.models.schemas import ScriptGenerateRequest, VideoGenerateRequest
-from backend.app.services.script_generator import generate_script_with_api
+from backend.app.models.schemas import ScriptGenerateRequest, VideoGenerateRequest, NewsUrlRequest
+from backend.app.services.script_generator import generate_script_with_api, generate_script_from_news
+from backend.app.services.news_scraper import scrape_news_article
 from backend.app.services.tts_service import generate_tts
 from backend.app.services.video_generator import generate_video, generate_thumbnail
 
@@ -181,3 +182,124 @@ async def full_pipeline(
     background_tasks.add_task(_generate_video_task, project_id, request)
 
     return {"project_id": project_id, "status": "generating", "message": "Full pipeline started"}
+
+
+@router.post("/from-url")
+async def generate_from_news_url(
+    request: NewsUrlRequest,
+    background_tasks: BackgroundTasks,
+):
+    """One-click: News URL -> scrape -> project -> script -> TTS -> video.
+
+    The main entry point for URL-based Shorts automation.
+    Accepts a news URL and runs the entire pipeline automatically.
+    """
+    # Step 1: Scrape the news article
+    try:
+        article = await scrape_news_article(request.url)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Failed to scrape URL: {str(e)}")
+
+    if not article.get("title"):
+        raise HTTPException(status_code=400, detail="Could not extract article title from URL")
+
+    title = article["title"]
+    content = article.get("content", "")
+    keywords = article.get("keywords", "")
+
+    # Step 2: Create project automatically
+    project_id = await database.execute(
+        projects.insert().values(
+            title=title[:200],
+            topic=title,
+            source_url=request.url,
+            youtube_title=title[:100],
+            youtube_description=f"원문: {request.url}\n\n{article.get('description', '')}",
+            youtube_tags=keywords[:500] if keywords else "shorts,뉴스,news",
+            status="generating",
+        )
+    )
+
+    # Step 3: Generate script from news content
+    try:
+        script_result = await generate_script_from_news(
+            title=title,
+            content=content,
+            style=request.style,
+            duration=request.duration,
+            language=request.language,
+        )
+        script = script_result["script"]
+
+        await database.execute(
+            projects.update()
+            .where(projects.c.id == project_id)
+            .values(script=script, updated_at=datetime.utcnow())
+        )
+    except Exception as e:
+        await database.execute(
+            projects.update()
+            .where(projects.c.id == project_id)
+            .values(status="failed", updated_at=datetime.utcnow())
+        )
+        raise HTTPException(status_code=500, detail=f"Script generation failed: {str(e)}")
+
+    if not request.auto_generate:
+        await database.execute(
+            projects.update()
+            .where(projects.c.id == project_id)
+            .values(status="draft", updated_at=datetime.utcnow())
+        )
+        return {
+            "project_id": project_id,
+            "title": title,
+            "script": script,
+            "status": "draft",
+            "message": "Project created with script. Run pipeline manually.",
+        }
+
+    # Step 4: Generate TTS
+    try:
+        audio_path = await generate_tts(script, language=request.language)
+        await database.execute(
+            projects.update()
+            .where(projects.c.id == project_id)
+            .values(audio_path=audio_path, updated_at=datetime.utcnow())
+        )
+    except Exception as e:
+        await database.execute(
+            projects.update()
+            .where(projects.c.id == project_id)
+            .values(status="failed", updated_at=datetime.utcnow())
+        )
+        raise HTTPException(status_code=500, detail=f"TTS generation failed: {str(e)}")
+
+    # Step 5: Generate video in background
+    video_request = VideoGenerateRequest(project_id=project_id)
+    background_tasks.add_task(_generate_video_task, project_id, video_request)
+
+    return {
+        "project_id": project_id,
+        "title": title,
+        "script": script,
+        "source_url": request.url,
+        "status": "generating",
+        "message": "News article scraped and pipeline started. Video is generating in background.",
+    }
+
+
+@router.post("/scrape-preview")
+async def scrape_preview(url: str):
+    """Preview what will be extracted from a news URL before running the pipeline."""
+    try:
+        article = await scrape_news_article(url)
+        return {
+            "title": article.get("title", ""),
+            "content_preview": article.get("content", "")[:500],
+            "content_length": len(article.get("content", "")),
+            "description": article.get("description", ""),
+            "keywords": article.get("keywords", ""),
+            "og_image": article.get("og_image", ""),
+        }
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Failed to scrape: {str(e)}")

@@ -89,3 +89,86 @@ def generate_script_offline(topic: str, style: str, duration: int) -> dict:
 
     estimated_duration = len(script.replace("\n", "").replace(" ", "")) // 3
     return {"script": script, "estimated_duration": min(estimated_duration, 60)}
+
+
+async def generate_script_from_news(
+    title: str, content: str, style: str = "informative", duration: int = 30, language: str = "ko"
+) -> dict:
+    """Generate a Shorts script from a news article."""
+    if not settings.ANTHROPIC_API_KEY:
+        return _generate_news_script_offline(title, content, style)
+
+    style_desc = STYLE_PROMPTS.get(style, STYLE_PROMPTS["informative"])
+    words_estimate = duration * 3
+
+    # Truncate content to avoid token limits
+    truncated_content = content[:3000] if len(content) > 3000 else content
+
+    prompt = f"""다음 뉴스 기사를 바탕으로 유튜브 쇼츠 스크립트를 작성해주세요.
+
+뉴스 제목: {title}
+뉴스 내용:
+{truncated_content}
+
+스타일: {style_desc}
+목표 길이: 약 {duration}초 (약 {words_estimate}자)
+언어: {'한국어' if language == 'ko' else language}
+
+요구사항:
+1. 뉴스의 핵심 내용을 쇼츠에 맞게 짧고 임팩트 있게 요약
+2. 첫 3초 안에 "이 뉴스 보셨나요?" 같은 훅(hook)으로 시작
+3. 기사의 핵심 팩트를 2-3개 전달
+4. 시청자가 더 알고 싶게 만드는 마무리
+5. 자막으로 표시하기 좋게 짧은 문장으로 구성
+6. 줄바꿈으로 자막 단위를 구분
+7. 출처를 밝히거나 "자세한 내용은 기사를 확인하세요" 같은 문구 포함
+
+스크립트만 출력해주세요 (제목이나 설명 없이 내용만):"""
+
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            response = await client.post(
+                "https://api.anthropic.com/v1/messages",
+                headers={
+                    "x-api-key": settings.ANTHROPIC_API_KEY,
+                    "anthropic-version": "2023-06-01",
+                    "content-type": "application/json",
+                },
+                json={
+                    "model": "claude-sonnet-4-20250514",
+                    "max_tokens": 1024,
+                    "messages": [{"role": "user", "content": prompt}],
+                },
+            )
+            response.raise_for_status()
+            data = response.json()
+            script = data["content"][0]["text"].strip()
+            estimated_duration = len(script.replace("\n", "").replace(" ", "")) // 3
+            return {"script": script, "estimated_duration": min(estimated_duration, 60)}
+    except Exception:
+        return _generate_news_script_offline(title, content, style)
+
+
+def _generate_news_script_offline(title: str, content: str, style: str = "informative") -> dict:
+    """Generate a news-based Shorts script using templates (no API needed)."""
+    # Extract first few meaningful sentences from content
+    import re
+    sentences = re.split(r"[.!?。]\s*", content)
+    key_points = [s.strip() for s in sentences if len(s.strip()) > 15][:3]
+    points_text = ".\n\n".join(key_points) if key_points else "자세한 내용은 기사를 확인해보세요"
+
+    templates = [
+        f"이 뉴스 보셨나요?\n\n{title}\n\n핵심만 정리해드릴게요.\n\n{points_text}.\n\n자세한 내용은\n기사를 확인해보세요!\n\n유익했다면 좋아요와 구독!",
+        f"속보입니다!\n\n{title}\n\n무슨 일이 있었냐면요.\n\n{points_text}.\n\n앞으로 어떻게 될지\n주목해봐야 할 것 같습니다.\n\n팔로우하고 소식 받아보세요!",
+        f"오늘의 핫뉴스!\n\n{title}\n\n알아야 할 것만\n빠르게 정리합니다.\n\n{points_text}.\n\n더 많은 뉴스가 궁금하다면\n구독 눌러주세요!",
+    ]
+
+    import random
+    script = random.choice(templates)
+
+    # Trim if too long (target ~60 sec max)
+    if len(script) > 500:
+        script = script[:500] + "\n\n구독과 좋아요 부탁드려요!"
+
+    estimated_duration = len(script.replace("\n", "").replace(" ", "")) // 3
+    return {"script": script, "estimated_duration": min(estimated_duration, 60)}

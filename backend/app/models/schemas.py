@@ -67,6 +67,14 @@ class ScheduleCreate(BaseModel):
     is_active: bool = True
 
 
+class NewsUrlRequest(BaseModel):
+    url: str
+    style: str = "informative"
+    duration: int = 30
+    language: str = "ko"
+    auto_generate: bool = True  # auto-run full pipeline after scraping
+
+
 class YouTubeUploadRequest(BaseModel):
     project_id: int
     title: Optional[str] = None

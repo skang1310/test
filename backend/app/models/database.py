@@ -12,6 +12,7 @@ projects = sqlalchemy.Table(
     sqlalchemy.Column("id", sqlalchemy.Integer, primary_key=True, autoincrement=True),
     sqlalchemy.Column("title", sqlalchemy.String(200), nullable=False),
     sqlalchemy.Column("topic", sqlalchemy.String(500)),
+    sqlalchemy.Column("source_url", sqlalchemy.String(1000)),
     sqlalchemy.Column("script", sqlalchemy.Text),
     sqlalchemy.Column("status", sqlalchemy.String(50), default="draft"),  # draft, generating, ready, uploading, published, failed
     sqlalchemy.Column("video_path", sqlalchemy.String(500)),
